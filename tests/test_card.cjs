@@ -2531,6 +2531,80 @@ test("a pressed photo is outlined, the other dimmed, and the toolbar moves onto 
   assert.equal(elements["target-dim"].hidden, true);
 });
 
+test("in the library style a mouse aims the buttons at the photo of a pair it points at", () => {
+  const fixture = revealFixture();
+  const points = [];
+  fixture.reveal._aimOnHover = true;
+  fixture.reveal._onTarget = (point, source) => points.push([point, source]);
+  fixture.fire("pointerenter", { pointerType: "mouse", clientX: 100, clientY: 300 });
+  assert.equal(fixture.container.hidden, false);
+  fixture.fire("pointermove", { pointerType: "mouse", clientX: 900, clientY: 300 });
+  assert.equal(JSON.stringify(points), JSON.stringify([[{ x: 100, y: 300 }, "hover"], [{ x: 900, y: 300 }, "hover"]]));
+  // Over the buttons, and while a question is open, the aim stays put.
+  fixture.fire("pointermove", { pointerType: "mouse", clientX: 950, clientY: 550 }, fixture.card, [fixture.container, fixture.card]);
+  fixture.controls.active = true;
+  fixture.fire("pointermove", { pointerType: "mouse", clientX: 100, clientY: 300 });
+  assert.equal(points.length, 2);
+  // A failure on show stays with the photo it was about.
+  fixture.controls.active = false;
+  fixture.controls.failed = true;
+  fixture.fire("pointermove", { pointerType: "mouse", clientX: 100, clientY: 300 });
+  assert.equal(points.length, 2);
+  fixture.controls.failed = false;
+  // Touch still aims only by a long press.
+  fixture.fire("pointermove", { pointerType: "touch", clientX: 100, clientY: 300 });
+  assert.equal(points.length, 2);
+  fixture.reveal.dispose();
+});
+
+test("a hover aim moves the library buttons only when it lands on the other photo", () => {
+  const card = Object.create(Card.prototype);
+  const el = () => ({ hidden: true, style: { cssText: "", left: "", right: "", top: "", bottom: "" } });
+  const elements = { "target-ring": el(), "target-dim": el(), "photo-controls": el(),
+    stage: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 600 }) } };
+  Object.defineProperty(card, "shadowRoot", { value: { getElementById: id => elements[id] } });
+  card._config = { photo_controls_style: "library" };
+  let disarms = 0;
+  card._photoControls = { update() {}, disarm() { disarms += 1; } };
+  card._displayedPhotoIds = ["left", "right"];
+  card._photoOrientation = "horizontal";
+  card._setControlsTarget({ x: 100, y: 300 }, "hover");
+  assert.equal(card._controlsTarget, 0);
+  assert.equal(elements["target-ring"].hidden, false);
+  card._setControlsTarget({ x: 300, y: 300 }, "hover");
+  assert.equal(disarms, 1);
+  card._setControlsTarget({ x: 900, y: 300 }, "hover");
+  assert.equal(card._controlsTarget, 1);
+  assert.equal(disarms, 2);
+  const style = elements["photo-controls"].style;
+  assert.equal(`${style.left}|${style.right}|${style.bottom}`, "50%|0px|24px");
+  // One photo on screen: nothing to aim at.
+  card._displayedPhotoIds = ["only"];
+  card._setControlsTarget({ x: 100, y: 300 }, "hover");
+  assert.equal(card._controlsTarget, null);
+  assert.equal(elements["target-ring"].hidden, true);
+});
+
+test("the card asks its controls to aim on hover only in the library style", () => {
+  const aims = style => {
+    const card = Object.create(Card.prototype);
+    const haCard = new EventTarget();
+    haCard.ownerDocument = new EventTarget();
+    haCard.setAttribute = () => {};
+    const container = new EventTarget();
+    Object.defineProperty(card, "shadowRoot", { value: { querySelector: () => haCard, getElementById: () => container } });
+    Object.defineProperty(card, "isConnected", { value: true });
+    card._config = { photo_controls: "on_demand", photo_controls_style: style };
+    card._photoControls = { close() {} };
+    card._setupPhotoControlsReveal();
+    const aim = card._controlsReveal._aimOnHover;
+    card._controlsReveal.dispose();
+    return aim;
+  };
+  assert.equal(aims("library"), true);
+  assert.equal(aims("icons"), false);
+});
+
 test("a touch long press that arrives as contextmenu still aims at the pressed photo", () => {
   const fixture = revealFixture();
   const points = [];

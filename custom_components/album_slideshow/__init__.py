@@ -38,7 +38,7 @@ CARD_FILE = "album-slideshow-card.js"
 # The card is served as album-slideshow-card-<build>.js: caches let go of it
 # only when its name changes, so every change to the card appends a build.
 # Older names keep answering: a cached page must never get a 404.
-CARD_BUILDS = ("20261122175733",)
+CARD_BUILDS = ("20261122175733", "20261128010208")
 CARD_BUILD = CARD_BUILDS[-1]
 _CARD_PATH_RE = re.compile(
     rf"{CARD_STATIC_PATH}/album-slideshow-card(-\d{{14}})?\.js"

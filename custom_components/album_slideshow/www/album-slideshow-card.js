@@ -662,8 +662,11 @@ class PhotoControls {
 }
 
 class PhotoControlsReveal {
-  constructor(card, container, controls, resume, onTarget = () => {}) {
+  constructor(card, container, controls, resume, onTarget = () => {}, aimOnHover = false) {
     this._onTarget = onTarget;
+    // A mouse has no long press to pick one photo of a pair, so in the
+    // library look pointing at a photo aims the buttons at it.
+    this._aimOnHover = aimOnHover;
     this._card = card;
     this._container = container;
     this._controls = controls;
@@ -673,7 +676,10 @@ class PhotoControlsReveal {
     this._listeners = [];
     container.hidden = true;
     this._listen(card, "pointerenter", (event) => {
-      if (event.pointerType === "mouse") this.show();
+      if (event.pointerType === "mouse") {
+        this._hoverAim(event);
+        this.show();
+      }
     });
     this._listen(card, "pointerleave", (event) => {
       this._cancelPress();
@@ -827,8 +833,17 @@ class PhotoControlsReveal {
     if (this._pointer) {
       if (event.pointerId === this._pointer.id && Math.hypot(event.clientX - this._pointer.x, event.clientY - this._pointer.y) > 10) this._cancelPress();
     } else if (event.pointerType === "mouse") {
+      this._hoverAim(event);
       this.show();
     }
+  }
+
+  /** Aim at the photo under the mouse; not while it is over the buttons, or
+   * while a question, an action or a failure still on show holds them. */
+  _hoverAim(event) {
+    if (!this._aimOnHover || this._disposed || this._controls.active || this._controls.failed) return;
+    if (event.composedPath().includes(this._container)) return;
+    this._onTarget({ x: event.clientX, y: event.clientY }, "hover");
   }
 
   _cancelPress(resume = true) {
@@ -1335,7 +1350,7 @@ function createAlbumSlideshowCardClass(Base) {
       card.setAttribute("aria-label", "Slideshow photo controls");
       if (this.isConnected) {
         this._controlsReveal = new PhotoControlsReveal(card, container, this._photoControls, () => this._maybeSwap(),
-          (point) => this._setControlsTarget(point));
+          (point, source) => this._setControlsTarget(point, source), this._config.photo_controls_style === "library");
       }
     }
   }
@@ -1614,12 +1629,14 @@ function createAlbumSlideshowCardClass(Base) {
 
   /** A long press on one photo of a pair aims the controls at it: that photo
    * is outlined, the other dimmed, and the toolbar moves onto it. ``point``
-   * null (hidden, or shown by hover or keyboard) aims them at the slide. */
-  _setControlsTarget(point) {
+   * null (hidden, or shown by keyboard) aims them at the slide. A ``hover``
+   * aim that lands on the photo already aimed at changes nothing. */
+  _setControlsTarget(point, source) {
     const stage = this.shadowRoot?.getElementById("stage");
     const target = point && stage
       ? pairHalfAt(stage.getBoundingClientRect(), point.x, point.y, this._photoOrientation, this._displayedPhotoIds?.length)
       : null;
+    if (source === "hover" && target === (this._controlsTarget ?? null)) return;
     this._controlsTarget = target;
     this._photoControls?.disarm?.();
     const ring = this.shadowRoot?.getElementById("target-ring");
