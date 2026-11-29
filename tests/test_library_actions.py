@@ -158,7 +158,7 @@ def test_refusal_from_immich_keeps_the_photo(monkeypatch):
 def test_other_sources_refuse_and_advertise_no_actions(monkeypatch):
     async def run():
         cam, _ = await _immich_camera(monkeypatch)
-        assert cam.extra_state_attributes["library_actions"] == ["archive", "trash"]
+        assert cam.extra_state_attributes["library_actions"] == ["archive", "trash", "favorite"]
         cam.coordinator.provider = "google_shared"
         assert cam.extra_state_attributes["library_actions"] == []
         with pytest.raises(ValueError, match="Immich"):
@@ -287,3 +287,63 @@ def test_action_timing_websocket_reaches_the_camera(monkeypatch):
     assert calls == [(("archive",), {"answer_ms": 900, "photo_ms": 2500, "load_ms": 400, "client": "ua"})]
     handler(hass, connection, {"id": 4, "type": WS_PHOTO_ACTION_TIMING, "entry_id": "missing", "action": "archive"})
     assert connection.errors == [(4, "not_found")]
+
+
+# Favorite (ha-dashboards#201): the heart in the Immich app, set from a frame.
+def test_favorite_sets_the_immich_heart(monkeypatch):
+    client, session = _client(monkeypatch)
+    asyncio.run(client.async_favorite_assets(["a"]))
+    assert session.calls == [
+        ("PUT", "http://immich.test/api/assets", "secret", {"ids": ["a"], "isFavorite": True})
+    ]
+
+
+def test_coordinator_sends_favorite(monkeypatch):
+    calls = []
+
+    class FakeClient:
+        def __init__(self, _hass, url, key):
+            pass
+
+        async def async_favorite_assets(self, ids):
+            calls.append(ids)
+
+    monkeypatch.setattr(immich, "ImmichClient", FakeClient)
+    coord = coordinator_module.AlbumCoordinator.__new__(coordinator_module.AlbumCoordinator)
+    coord.hass = object()
+    coord.provider = PROVIDER_IMMICH
+    coord.entry = SimpleNamespace(data={CONF_IMMICH_URL: "http://immich.test", CONF_IMMICH_API_KEY: "secret"})
+    asyncio.run(coord.async_change_in_library("favorite", ["asset-1"]))
+    assert calls == [["asset-1"]]
+
+
+def test_a_favorite_stays_in_the_slideshow(monkeypatch):
+    async def run():
+        cam, items = await _immich_camera(monkeypatch)
+        before = cam.extra_state_attributes["last_photo_action"]
+        await cam.async_change_in_library("favorite")
+        cam.coordinator.async_change_in_library.assert_awaited_once_with("favorite", ["asset-0"])
+        assert not cam.store.hidden_photo_ids
+        assert cam._current_frame.meta["photo_ids"] == [items[0].photo_id]
+        # Archive/trash timing is not overwritten by a favorite.
+        assert cam.extra_state_attributes["last_photo_action"] == before
+
+    asyncio.run(run())
+
+
+def test_favorite_service_reaches_the_camera():
+    handlers = {}
+
+    class Services:
+        def has_service(self, domain, name):
+            return name in handlers
+
+        def async_register(self, domain, name, handler, **options):
+            handlers[name] = (handler, options)
+
+    cam = SimpleNamespace(async_change_in_library=AsyncMock())
+    hass = SimpleNamespace(data={"album_slideshow": {"test": {"camera": cam}}}, services=Services())
+    _register_photo_services(hass)
+    handler, options = handlers["favorite_photo"]
+    asyncio.run(handler(SimpleNamespace(data=options["schema"]({"entry_id": "test", "photo_ids": ["p"]}))))
+    cam.async_change_in_library.assert_awaited_with("favorite", photo_ids=["p"], position=None, frame_id=None)
