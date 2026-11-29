@@ -2812,7 +2812,7 @@ class AlbumCoordinator(DataUpdateCoordinator):
         return None, {}
 
     async def async_change_in_library(self, action: str, source_ids: list[str]) -> None:
-        """Archive or trash Immich assets with this slideshow's own key."""
+        """Archive, trash or favorite Immich assets with this slideshow's own key."""
         from . import immich as immich_api
 
         client = immich_api.ImmichClient(
@@ -2824,6 +2824,8 @@ class AlbumCoordinator(DataUpdateCoordinator):
             await client.async_archive_assets(source_ids)
         elif action == "trash":
             await client.async_trash_assets(source_ids)
+        elif action == "favorite":
+            await client.async_favorite_assets(source_ids)
         else:
             raise ValueError(f"Unknown library action {action!r}")
 

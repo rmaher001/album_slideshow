@@ -609,6 +609,10 @@ class ImmichClient:
         """Archive assets: kept in the library, off the timeline."""
         await self._send("PUT", "/api/assets", {"ids": asset_ids, "visibility": "archive"})
 
+    async def async_favorite_assets(self, asset_ids: list[str]) -> None:
+        """Mark assets as favorites: the heart in the Immich app."""
+        await self._send("PUT", "/api/assets", {"ids": asset_ids, "isFavorite": True})
+
     async def async_trash_assets(self, asset_ids: list[str]) -> None:
         """Move assets to the trash, where they can be restored."""
         await self._send("DELETE", "/api/assets", {"ids": asset_ids, "force": False})

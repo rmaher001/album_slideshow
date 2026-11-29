@@ -427,7 +427,7 @@ test("missing or disabled pause switch cannot target a different entry", async (
 test("toolbar availability and pause icon follow reported HA state", () => {
   const controls = Object.create(PhotoControls.prototype);
   const elements = new Map();
-  for (const id of ["previous", "next", "pause", "hide", "undo", "manage", "library", "archive", "trash", "target"]) {
+  for (const id of ["previous", "next", "pause", "hide", "undo", "manage", "library", "favorite", "archive", "trash", "target"]) {
     const icon = { setAttribute(name, value) { this[name] = value; } };
     elements.set(id, {
       setAttribute(name, value) { this[name] = value; },
@@ -2938,4 +2938,95 @@ test("a failed archive stays readable for a minute, and a tap still puts it away
   tapped.fire("pointerdown"); tapped.fire("pointerup");
   assert.equal(tapped.container.hidden, true);
   tapped.reveal.dispose();
+});
+
+
+// Favorite (ha-dashboards#201): the Immich heart, from the frame.
+function favoriteElements() {
+  const elements = new Map();
+  for (const id of ["previous", "next", "pause", "hide", "undo", "manage", "library", "favorite", "archive", "trash", "target"]) {
+    const icon = { setAttribute(name, value) { this[name] = value; } };
+    elements.set(id, {
+      classList: { values: new Set(), toggle(name, on) { if (on) this.values.add(name); else this.values.delete(name); } },
+      setAttribute(name, value) { this[name] = value; },
+      querySelector() { return icon; },
+    });
+  }
+  return elements;
+}
+
+test("favorite marks a single photo at once, and its heart fills", async () => {
+  for (const [state, expected] of [
+    [{ photoIds: ["only"], target: null }, "only"],
+    [{ photoIds: ["left", "right"], target: 1 }, "right"],
+  ]) {
+    const { controls, views, calls } = libraryFixture({ entryId: "test", libraryActions: ["archive", "trash", "favorite"], ...state });
+    const elements = favoriteElements();
+    controls._root = { getElementById: id => elements.get(id) };
+    controls._run = async (...args) => { calls.push(args); return true; };
+    await controls._favorite();
+    assert.equal(views.length, 0, "no question");
+    assert.equal(JSON.stringify(calls), JSON.stringify([["favorite_photo", { photo_ids: [expected] }, "test"]]));
+    const heart = elements.get("favorite");
+    assert.equal(heart.querySelector().icon, "mdi:heart");
+    assert.equal(heart.title, "Favorite in Immich");
+    assert.equal(heart["aria-pressed"], "true");
+    // Pressing a filled heart does nothing more.
+    await controls._favorite();
+    assert.equal(calls.length, 1);
+  }
+});
+
+test("a failed favorite leaves the heart empty", async () => {
+  const { controls, calls } = libraryFixture({ entryId: "test", photoIds: ["only"], libraryActions: ["favorite"] });
+  const elements = favoriteElements();
+  controls._root = { getElementById: id => elements.get(id) };
+  controls._run = async (...args) => { calls.push(args); return false; };
+  await controls._favorite();
+  assert.equal(elements.get("favorite").querySelector().icon, "mdi:heart-outline");
+  assert.equal(elements.get("favorite")["aria-pressed"], "false");
+});
+
+test("favorite on a pair nobody aimed at asks which photo", () => {
+  const { controls, views, calls } = libraryFixture({ entryId: "test", photoIds: ["left", "right"], orientation: "horizontal", target: null, libraryActions: ["favorite"] });
+  const elements = favoriteElements();
+  controls._root = { getElementById: id => elements.get(id) };
+  controls._favorite();
+  assert.equal(views[0].title, "Favorite which photo?");
+  views[0].items.find(item => item.label === "Favorite right photo").action();
+  views[0].items.find(item => item.label === "Favorite both photos").action();
+  assert.equal(JSON.stringify(calls), JSON.stringify([
+    ["favorite_photo", { photo_ids: ["right"] }, "test"],
+    ["favorite_photo", { photo_ids: ["left", "right"] }, "test"],
+  ]));
+});
+
+test("the heart appears only when the slideshow offers favorite", () => {
+  const controls = Object.create(PhotoControls.prototype);
+  const elements = favoriteElements();
+  controls._root = { getElementById: id => elements.get(id) };
+  controls._state = {};
+  controls.update({ entryId: "test", photoIds: ["photo"], libraryActions: ["archive", "trash"] });
+  assert.equal(elements.get("favorite").hidden, true);
+  controls.update({ entryId: "test", photoIds: ["photo"], libraryActions: ["archive", "trash", "favorite"] });
+  assert.equal(elements.get("favorite").hidden, false);
+  assert.equal(elements.get("favorite").disabled, false);
+});
+
+test("a long press that lands on the heart does not favorite", () => {
+  const controls = Object.create(PhotoControls.prototype);
+  const ran = [];
+  controls._favorite = () => ran.push("favorite");
+  controls._style = "library";
+  controls._favoriteClicked({ detail: 1 });
+  assert.equal(ran.length, 0);
+  controls._favoritePressed = true;
+  controls._favoriteClicked({ detail: 1 });
+  controls._favoriteClicked({ detail: 0 });
+  assert.equal(ran.length, 2);
+});
+
+test("the panel markup has the heart before Archive", () => {
+  const library = source.slice(source.indexOf('id="library"'), source.indexOf('id="archive"'));
+  assert.match(library, /id="favorite"[^>]*>.*mdi:heart-outline/);
 });

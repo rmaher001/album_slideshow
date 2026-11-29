@@ -591,7 +591,7 @@ class AlbumSlideshowCamera(Camera):
             "last_photo_action": self._last_photo_action,
             "undo_hide_available": bool(self.store.last_hidden_photo_ids),
             "library_actions": (
-                ["archive", "trash"]
+                ["archive", "trash", "favorite"]
                 if getattr(self.coordinator, "provider", None) == PROVIDER_IMMICH else []
             ),
             "empty_reason": (
@@ -838,10 +838,11 @@ class AlbumSlideshowCamera(Camera):
         position: str | None = None,
         frame_id: int | None = None,
     ) -> None:
-        """Archive or trash photos in Immich itself, then drop them from rotation.
+        """Archive, trash or favorite photos in Immich itself.
 
-        They also join the exclusion list, so the slideshow never shows them
-        again even if a refresh still lists them; Undo hide leaves them there.
+        Archived and trashed photos leave rotation and join the exclusion
+        list, so the slideshow never shows them again even if a refresh still
+        lists them; Undo hide leaves them there. A favorite stays on screen.
         """
         started = time.monotonic()
         async with self._navigation_lock:
@@ -863,6 +864,8 @@ class AlbumSlideshowCamera(Camera):
                 raise ValueError(f"Immich refused to {action} the photo ({err.status})") from err
             except (ClientError, asyncio.TimeoutError) as err:
                 raise ValueError(f"Could not reach Immich to {action} the photo") from err
+            if action == "favorite":
+                return
             await self._async_change_exclusions(photo_ids, hidden=True, remember=False)
             self._last_photo_action = {
                 "action": action,

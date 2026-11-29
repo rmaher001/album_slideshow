@@ -91,6 +91,37 @@ trash_photo:
           min: 0
           mode: box
 
+favorite_photo:
+  name: Favorite photo
+  description: Mark the photo as a favorite in Immich (the heart in the Immich app). Immich slideshows only. The photo stays in the slideshow. Paired slides require an explicit position or photo IDs.
+  fields:
+    entry_id:
+      name: Entry ID
+      required: true
+      selector:
+        text:
+    photo_ids:
+      name: Photo IDs
+      description: Optional list of IDs from displayed_photo_ids.
+      selector:
+        object:
+    position:
+      name: Position
+      description: First is left or top; second is right or bottom. Omit for a single photo.
+      selector:
+        select:
+          options:
+            - first
+            - second
+            - both
+    frame_id:
+      name: Expected frame ID
+      description: Optional guard that rejects the action if the current frame has changed.
+      selector:
+        number:
+          min: 0
+          mode: box
+
 undo_hide:
   name: Undo hide
   description: Restore the photos hidden by the last hide action for this slideshow.

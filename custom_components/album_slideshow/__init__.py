@@ -21,6 +21,7 @@ from .const import (
     SERVICE_HIDE_PHOTO,
     SERVICE_ARCHIVE_PHOTO,
     SERVICE_TRASH_PHOTO,
+    SERVICE_FAVORITE_PHOTO,
     SERVICE_UNDO_HIDE,
     SERVICE_RESTORE_PHOTOS,
     SERVICE_RESTORE_ALL_PHOTOS,
@@ -38,7 +39,7 @@ CARD_FILE = "album-slideshow-card.js"
 # The card is served as album-slideshow-card-<build>.js: caches let go of it
 # only when its name changes, so every change to the card appends a build.
 # Older names keep answering: a cached page must never get a 404.
-CARD_BUILDS = ("20261122175733", "20261128010208")
+CARD_BUILDS = ("20261122175733", "20261128010208", "20261129174016")
 CARD_BUILD = CARD_BUILDS[-1]
 _CARD_PATH_RE = re.compile(
     rf"{CARD_STATIC_PATH}/album-slideshow-card(-\d{{14}})?\.js"
@@ -510,6 +511,7 @@ def _register_photo_services(hass: HomeAssistant) -> None:
         (SERVICE_HIDE_PHOTO, hide_photo, target),
         (SERVICE_ARCHIVE_PHOTO, change_in_library("archive"), target),
         (SERVICE_TRASH_PHOTO, change_in_library("trash"), target),
+        (SERVICE_FAVORITE_PHOTO, change_in_library("favorite"), target),
         (SERVICE_UNDO_HIDE, undo_hide, {}),
         (SERVICE_RESTORE_PHOTOS, restore_photos, {vol.Required("photo_ids"): identifiers}),
         (SERVICE_RESTORE_ALL_PHOTOS, restore_all_photos, {}),

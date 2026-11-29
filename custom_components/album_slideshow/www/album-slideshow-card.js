@@ -272,6 +272,7 @@ class PhotoControls {
         :host([data-style="library"]) #library { gap: calc(var(--as-control-size) * 0.35); }
         :host([data-style="library"]) #library .icon { width: auto; flex: none; height: var(--as-control-size); padding: 0 calc(var(--as-control-size) * 0.5) 0 calc(var(--as-control-size) * 0.4); gap: calc(var(--as-control-size) * 0.2); border-radius: 999px; background: rgba(18, 20, 22, 0.78); color: #fff; font-weight: 600; font-size: calc(var(--as-control-size) * 0.38); white-space: nowrap; }
         :host([data-style="library"]) #library #trash { color: #ffb4a8; }
+        :host([data-style="library"]) #library #favorite { width: var(--as-control-size); padding: 0; justify-content: center; color: #ff8fab; }
         :host([data-style="library"]) .label { display: inline; }
         :host([data-style="library"]) dialog { width: min(360px, calc(100vw - 32px)); border: 0; border-radius: 22px; padding: 22px 22px 18px; background: rgba(18, 20, 22, 0.9); color: #fff; text-align: center; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4); }
         :host([data-style="library"]) dialog::backdrop { background: transparent; }
@@ -299,6 +300,7 @@ class PhotoControls {
           <button type="button" class="icon" id="manage" title="Hidden photos" aria-label="Hidden photos"><ha-icon icon="mdi:image-off-outline"></ha-icon></button>
         </div>
         <div class="control-group" role="group" aria-label="Photo library" id="library" hidden>
+          <button type="button" class="icon" id="favorite" title="Favorite in Immich" aria-label="Favorite in Immich" aria-pressed="false" hidden><ha-icon icon="mdi:heart-outline"></ha-icon></button>
           <button type="button" class="icon" id="archive" title="Archive photo" aria-label="Archive photo"><ha-icon icon="mdi:archive-arrow-down"></ha-icon><span class="label">Archive</span></button>
           <button type="button" class="icon" id="trash" title="Move photo to trash" aria-label="Move photo to trash"><ha-icon icon="mdi:delete"></ha-icon><span class="label">Trash</span></button>
         </div>
@@ -327,6 +329,10 @@ class PhotoControls {
     this._root.getElementById("hide").addEventListener("click", () => this._hide());
     this._root.getElementById("undo").addEventListener("click", () => this._run("undo_hide"));
     this._root.getElementById("manage").addEventListener("click", () => this._showHidden(0));
+    const favorite = this._root.getElementById("favorite");
+    favorite.addEventListener("pointerdown", () => { this._favoritePressed = true; });
+    favorite.addEventListener("click", (event) => this._favoriteClicked(event));
+    favorite.addEventListener("keydown", (event) => { if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault(); });
     const archive = this._root.getElementById("archive");
     archive.addEventListener("pointerdown", () => { this._archivePressed = true; });
     archive.addEventListener("click", (event) => this._archiveClicked(event));
@@ -377,6 +383,69 @@ class PhotoControls {
     for (const action of ["archive", "trash"]) {
       this._root.getElementById(action).disabled = this._busy || !state.entryId || !libraryActions.includes(action) || !this._state.photoIds.some(Boolean);
     }
+    const favorite = this._root.getElementById("favorite");
+    favorite.hidden = !libraryActions.includes("favorite");
+    favorite.disabled = this._busy || !state.entryId || favorite.hidden || !this._state.photoIds.some(Boolean);
+    this._showFavorite();
+  }
+
+  /** The heart is filled once every photo it aims at was favorited here. */
+  _showFavorite() {
+    const favorite = this._root.getElementById("favorite");
+    const photoIds = this._actionPhotoIds().filter(Boolean);
+    const done = photoIds.length > 0 && photoIds.every((photoId) => this._favorited?.has(photoId));
+    favorite.querySelector("ha-icon").setAttribute("icon", done ? "mdi:heart" : "mdi:heart-outline");
+    favorite.setAttribute("aria-pressed", done ? "true" : "false");
+    favorite.title = "Favorite in Immich";
+    favorite.setAttribute("aria-label", favorite.title);
+    return done;
+  }
+
+  /** Like Archive, the heart acts at once, so a click must come from a press
+   * on it, not from the long press that revealed it. */
+  _favoriteClicked(event) {
+    const pressed = this._favoritePressed || event.detail === 0;
+    this._favoritePressed = false;
+    if (this._style === "library" && !pressed) return;
+    this._favorite();
+  }
+
+  /** Mark a displayed photo as a favorite in Immich. A known photo is marked
+   * at once; a pair nobody aimed at asks which. Unfavoriting is left to Immich. */
+  _favorite() {
+    const { orientation, entryId } = this._state;
+    const photoIds = this._actionPhotoIds();
+    const run = (selected) => async () => {
+      const success = await this._run("favorite_photo", { photo_ids: selected }, entryId);
+      if (success) {
+        this._favorited ??= new Set();
+        selected.forEach((photoId) => this._favorited.add(photoId));
+      }
+      this._showFavorite();
+      return success;
+    };
+    if (photoIds.length === 1) {
+      if (this._busy || !photoIds[0] || this._favorited?.has(photoIds[0])) return;
+      return run(photoIds)();
+    }
+    const short = this._style === "library";
+    const content = this._open("Favorite which photo?");
+    content.className = "choices";
+    content.appendChild(this._note("Immich shows it with a heart, under Favorites."));
+    const sides = orientation === "vertical" ? ["top", "bottom"] : ["left", "right"];
+    photoIds.forEach((photoId, index) => {
+      const button = this._button(`Favorite ${sides[index]} photo`, "mdi:heart", run([photoId]));
+      button.disabled = !photoId;
+      if (short) button.className = "go";
+      content.appendChild(button);
+    });
+    const both = this._button("Favorite both photos", "mdi:heart", run(photoIds));
+    both.disabled = photoIds.length !== 2 || photoIds.some((photoId) => !photoId);
+    if (short) both.className = "go";
+    content.appendChild(both);
+    const cancel = this._button("Cancel", "mdi:close", () => this.close());
+    if (short) cancel.className = "cancel";
+    content.appendChild(cancel);
   }
 
   async _call(service, data = {}, entryId = this._state.entryId) {
@@ -528,6 +597,7 @@ class PhotoControls {
    * that never became a click, and an error already shown. */
   disarm() {
     this._archivePressed = false;
+    this._favoritePressed = false;
     if (this._failure) this._error();
   }
 
