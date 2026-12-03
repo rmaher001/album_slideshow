@@ -3030,3 +3030,72 @@ test("the panel markup has the heart before Archive", () => {
   const library = source.slice(source.indexOf('id="library"'), source.indexOf('id="archive"'));
   assert.match(library, /id="favorite"[^>]*>.*mdi:heart-outline/);
 });
+
+// With a trash album, Trash files the photo into it (archived, reversible),
+// so the library style trashes a known photo without asking, like Archive.
+for (const [name, state, expected] of [
+  ["a single photo", { photoIds: ["only"], target: null }, "only"],
+  ["the pressed right photo", { photoIds: ["left", "right"], target: 1 }, "right"],
+]) {
+  test(`with a trash album, library trash acts at once on ${name}`, async () => {
+    const { controls, views, calls } = libraryFixture({ entryId: "test", trashToAlbum: true, ...state });
+    controls._style = "library";
+    controls._onClose = () => {};
+    await controls._changeInLibrary("trash");
+    assert.equal(views.length, 0, "no question");
+    assert.equal(JSON.stringify(calls), JSON.stringify([["trash_photo", { photo_ids: [expected] }, "test"]]));
+  });
+}
+
+test("with a trash album, an unaimed pair still asks which photo", () => {
+  const { controls, views, calls } = libraryFixture({ entryId: "test", trashToAlbum: true, photoIds: ["a", "b"], target: null });
+  controls._style = "library";
+  controls._changeInLibrary("trash");
+  assert.equal(calls.length, 0);
+  assert.equal(views[0].title, "Trash which photo?");
+});
+
+test("with a trash album, library trash needs a press that began on the button", () => {
+  const { controls } = libraryFixture({ trashToAlbum: true });
+  const actions = [];
+  controls._style = "library";
+  controls._changeInLibrary = action => actions.push(action);
+  controls._trashClicked({ detail: 1 });
+  assert.equal(actions.length, 0, "the long press's own release");
+  controls._trashPressed = true;
+  controls._trashClicked({ detail: 1 });
+  assert.equal(actions.length, 1);
+  controls._trashPressed = true;
+  controls.disarm();
+  controls._trashClicked({ detail: 1 });
+  assert.equal(actions.length, 1, "an abandoned press does not carry over");
+});
+
+test("without a trash album, any click on Trash opens its question", () => {
+  const { controls } = libraryFixture({});
+  const actions = [];
+  controls._style = "library";
+  controls._changeInLibrary = action => actions.push(action);
+  controls._trashClicked({ detail: 1 });
+  assert.equal(actions.length, 1);
+});
+
+test("the card tells the controls when Trash files into an album", () => {
+  assert.equal((source.match(/trashToAlbum: attrs\.trash_to_album === true/g) || []).length, 2);
+});
+
+test("with a trash album, the pair question says the photo is archived into it", () => {
+  const { controls, views } = libraryFixture({ entryId: "test", trashToAlbum: true, photoIds: ["a", "b"], target: null });
+  controls._style = "library";
+  controls._changeInLibrary("trash");
+  assert.doesNotMatch(views[0].items[0].text, /trash/i);
+  assert.match(views[0].items[0].text, /album/);
+});
+
+test("with a trash album, the icons style does not promise Immich's trash", () => {
+  const { controls, views } = libraryFixture({ entryId: "test", trashToAlbum: true, photoIds: ["photo"] });
+  controls._style = "icons";
+  controls._changeInLibrary("trash");
+  assert.equal(views[0].title, "Trash this photo?");
+  assert.match(views[0].items[0].text, /album/);
+});

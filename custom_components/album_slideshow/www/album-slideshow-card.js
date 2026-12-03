@@ -338,7 +338,10 @@ class PhotoControls {
     archive.addEventListener("click", (event) => this._archiveClicked(event));
     // Holding Enter to reveal the controls repeats onto the focused Archive.
     archive.addEventListener("keydown", (event) => { if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault(); });
-    this._root.getElementById("trash").addEventListener("click", () => this._changeInLibrary("trash"));
+    const trash = this._root.getElementById("trash");
+    trash.addEventListener("pointerdown", () => { this._trashPressed = true; });
+    trash.addEventListener("click", (event) => this._trashClicked(event));
+    trash.addEventListener("keydown", (event) => { if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault(); });
     this._root.getElementById("close").addEventListener("click", () => this._dialog.close());
   }
 
@@ -597,8 +600,18 @@ class PhotoControls {
    * that never became a click, and an error already shown. */
   disarm() {
     this._archivePressed = false;
+    this._trashPressed = false;
     this._favoritePressed = false;
     if (this._failure) this._error();
+  }
+
+  /** With a trash album, Trash acts without asking too, so it needs the same
+   * press on the button as Archive; otherwise its question guards it. */
+  _trashClicked(event) {
+    const pressed = this._trashPressed || event.detail === 0;
+    this._trashPressed = false;
+    if (this._style === "library" && this._state.trashToAlbum && !pressed) return;
+    this._changeInLibrary("trash");
   }
 
   /** The library look archives without asking, so the click must come from a
@@ -612,7 +625,8 @@ class PhotoControls {
   }
 
   /** Archive or trash a displayed photo in Immich. The library look archives a
-   * known photo at once; trash, and the icons look, ask first. */
+   * known photo at once, and trashes it at once when Trash files into an album
+   * (it stays restorable); otherwise trash, and the icons look, ask first. */
   _changeInLibrary(action) {
     const { orientation, entryId } = this._state;
     const photoIds = this._actionPhotoIds();
@@ -626,36 +640,40 @@ class PhotoControls {
       return success;
     };
     const single = photoIds.length === 1;
-    if (archive && short && single) {
+    if ((archive || this._state.trashToAlbum) && short && single) {
       if (this._busy || !photoIds[0]) return;
       // With no question to close, put the controls away here once it worked.
       return run(photoIds)().then((success) => { if (success) this._onClose(); });
     }
     const answer = archive ? "go" : "go trash";
+    // Filed into an album, a trashed photo is archived, not in Immich's trash.
+    const brief = short || this._state.trashToAlbum === true;
     const content = this._open(
       archive ? (single ? "Archive this photo?" : "Archive which photo?")
-        : short ? (single ? "Trash this photo?" : "Trash which photo?")
+        : brief ? (single ? "Trash this photo?" : "Trash which photo?")
           : (single ? "Move this photo to the trash?" : "Move which photo to the trash?"),
     );
     content.className = "choices";
     content.appendChild(this._note(
-      archive ? "It stays in Immich, off the timeline." : "Immich keeps it in the trash, where you can restore it.",
+      archive ? "It stays in Immich, off the timeline."
+        : this._state.trashToAlbum ? "It is archived into the chosen album, to delete from there."
+          : "Immich keeps it in the trash, where you can restore it.",
     ));
     if (single) {
-      const confirm = this._button(archive ? "Archive" : short ? "Trash" : "Move to trash", icon, run(photoIds));
+      const confirm = this._button(archive ? "Archive" : brief ? "Trash" : "Move to trash", icon, run(photoIds));
       confirm.disabled = !photoIds[0];
       if (short) confirm.className = answer;
       content.appendChild(confirm);
     } else {
       const sides = orientation === "vertical" ? ["top", "bottom"] : ["left", "right"];
       photoIds.forEach((photoId, index) => {
-        const label = archive ? `Archive ${sides[index]} photo` : short ? `Trash ${sides[index]} photo` : `Move ${sides[index]} photo to trash`;
+        const label = archive ? `Archive ${sides[index]} photo` : brief ? `Trash ${sides[index]} photo` : `Move ${sides[index]} photo to trash`;
         const button = this._button(label, icon, run([photoId]));
         button.disabled = !photoId;
         if (short) button.className = answer;
         content.appendChild(button);
       });
-      const both = this._button(archive ? "Archive both photos" : short ? "Trash both photos" : "Move both photos to trash", icon, run(photoIds));
+      const both = this._button(archive ? "Archive both photos" : brief ? "Trash both photos" : "Move both photos to trash", icon, run(photoIds));
       both.disabled = photoIds.length !== 2 || photoIds.some((photoId) => !photoId);
       if (short) both.className = answer;
       content.appendChild(both);
@@ -1757,6 +1775,7 @@ function createAlbumSlideshowCardClass(Base) {
       hiddenCount: attrs.hidden_photo_count,
       canUndo: attrs.undo_hide_available,
       libraryActions: attrs.library_actions,
+      trashToAlbum: attrs.trash_to_album === true,
       canPrevious: attrs.previous_frames_cached > 0,
       canNext: attrs.media_count > 0,
       paused: attrs.paused,
@@ -3586,6 +3605,7 @@ function createAlbumSlideshowCardEditorClass(Base) {
       hiddenCount: attrs.hidden_photo_count,
       canUndo: attrs.undo_hide_available,
       libraryActions: attrs.library_actions,
+      trashToAlbum: attrs.trash_to_album === true,
       canPrevious: attrs.previous_frames_cached > 0,
       canNext: attrs.media_count > 0,
       paused: attrs.paused,

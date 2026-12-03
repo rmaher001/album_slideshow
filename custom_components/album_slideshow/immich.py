@@ -26,6 +26,7 @@ API shape (Immich v1.13x / v3, ``/api`` prefix, ``x-api-key`` header):
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 from datetime import datetime, timezone
@@ -36,6 +37,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 _TIMEOUT = 30
 _PAGE_SIZE = 1000
+# One lock per (server, album name): finding or creating an album by name.
+_ALBUM_LOCKS: dict[tuple[str, str], asyncio.Lock] = {}
 # Safety ceiling, not a selection: a whole library is often well past 20,000
 # photos, and search/metadata returns newest first, so a lower cap would
 # silently drop the oldest years.
@@ -612,6 +615,55 @@ class ImmichClient:
     async def async_favorite_assets(self, asset_ids: list[str]) -> None:
         """Mark assets as favorites: the heart in the Immich app."""
         await self._send("PUT", "/api/assets", {"ids": asset_ids, "isFavorite": True})
+
+    async def async_add_to_album(self, name: str, asset_ids: list[str]) -> None:
+        """Add assets to the album with this name, creating it when missing.
+
+        Immich answers the add with ``200`` and a result per asset, so a
+        refusal (``no_permission``, ``not_found``) only shows there; it raises
+        here, before the caller archives the photo out of sight. A photo
+        already in the album (``duplicate``) is fine. Frames acting together
+        share one lock per server and name, so a missing album is made once.
+        """
+        lock = _ALBUM_LOCKS.setdefault((self.base_url, name), asyncio.Lock())
+        async with lock:
+            albums = await self._get("/api/albums")
+            album_id = next(
+                (
+                    album.get("id") for album in (albums if isinstance(albums, list) else [])
+                    if isinstance(album, dict) and album.get("albumName") == name and album.get("id")
+                ),
+                None,
+            )
+            if album_id is None:
+                created = await self._post("/api/albums", {"albumName": name})
+                album_id = created.get("id") if isinstance(created, dict) else None
+                if not album_id:
+                    raise ValueError(f"Immich did not create the album {name!r}")
+        results = await self._request_json("PUT", f"/api/albums/{album_id}/assets", {"ids": asset_ids})
+        refused = sorted({
+            str(result.get("error") or "refused")
+            for result in (results if isinstance(results, list) else [])
+            if isinstance(result, dict) and result.get("success") is False
+            and result.get("error") != "duplicate"
+        })
+        if refused:
+            raise ValueError(
+                f"Immich would not add the photo to the album {name!r} ({', '.join(refused)})"
+            )
+
+    async def _request_json(self, method: str, path: str, body: dict[str, Any]) -> Any:
+        """Send a write and return its JSON answer (None when it has none)."""
+        session = async_get_clientsession(self.hass)
+        async with async_timeout.timeout(_TIMEOUT):
+            async with session.request(
+                method, self.base_url + path, headers=self.headers, json=body
+            ) as resp:
+                resp.raise_for_status()
+                try:
+                    return await resp.json()
+                except Exception:  # noqa: BLE001 - an empty or non-JSON answer
+                    return None
 
     async def async_trash_assets(self, asset_ids: list[str]) -> None:
         """Move assets to the trash, where they can be restored."""

@@ -594,6 +594,9 @@ class AlbumSlideshowCamera(Camera):
                 ["archive", "trash", "favorite"]
                 if getattr(self.coordinator, "provider", None) == PROVIDER_IMMICH else []
             ),
+            # Trash files the photo into an album instead of Immich's trash,
+            # so it can be undone and needs no confirmation.
+            "trash_to_album": bool(self.store.trash_album),
             "empty_reason": (
                 None if items else (
                     "all_hidden" if data.get("items") and all(
@@ -856,9 +859,11 @@ class AlbumSlideshowCamera(Camera):
             }
             if any(photo_id not in source_ids for photo_id in photo_ids):
                 raise ValueError("Photo identifier unavailable; refresh the album and try again")
+            album = {"archive": self.store.archive_album, "trash": self.store.trash_album}.get(action)
             try:
                 await self.coordinator.async_change_in_library(
-                    action, [source_ids[photo_id] for photo_id in photo_ids]
+                    action, [source_ids[photo_id] for photo_id in photo_ids],
+                    **({"album": album} if album else {}),
                 )
             except ClientResponseError as err:
                 raise ValueError(f"Immich refused to {action} the photo ({err.status})") from err

@@ -77,6 +77,10 @@ class SlideshowStore:
     aspect_ratio: str = DEFAULT_ASPECT_RATIO
     pair_divider_px: int = DEFAULT_PAIR_DIVIDER_PX
     pair_divider_color: str = DEFAULT_PAIR_DIVIDER_COLOR
+    # Immich albums that Archive and Trash file a photo into ("" = none).
+    # With a trash album, Trash archives into it instead of trashing.
+    archive_album: str = ""
+    trash_album: str = ""
     pair_min_gap_percent: int = DEFAULT_PAIR_MIN_GAP_PERCENT
     pair_partner: str = DEFAULT_PAIR_PARTNER
     image_cache_mb: int = DEFAULT_IMAGE_CACHE_MB

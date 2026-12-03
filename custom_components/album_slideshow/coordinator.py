@@ -2811,8 +2811,18 @@ class AlbumCoordinator(DataUpdateCoordinator):
                 return candidate, {}
         return None, {}
 
-    async def async_change_in_library(self, action: str, source_ids: list[str]) -> None:
-        """Archive, trash or favorite Immich assets with this slideshow's own key."""
+    async def async_change_in_library(
+        self, action: str, source_ids: list[str], *, album: str | None = None
+    ) -> None:
+        """Archive, trash or favorite Immich assets with this slideshow's own key.
+
+        With ``album``, Archive and Trash both file the assets into that album
+        and archive them: a trashed photo is hidden from every album, so Trash
+        never reaches Immich's trash and the owner deletes from the album.
+        The album comes first: if it refuses, nothing is archived; if the
+        archive then fails, the photo stays on screen in the album and a retry
+        is harmless (Immich ignores an asset already in the album).
+        """
         from . import immich as immich_api
 
         client = immich_api.ImmichClient(
@@ -2820,7 +2830,10 @@ class AlbumCoordinator(DataUpdateCoordinator):
             self.entry.data.get(CONF_IMMICH_URL),
             self.entry.data.get(CONF_IMMICH_API_KEY),
         )
-        if action == "archive":
+        if action in ("archive", "trash") and album:
+            await client.async_add_to_album(album, source_ids)
+            await client.async_archive_assets(source_ids)
+        elif action == "archive":
             await client.async_archive_assets(source_ids)
         elif action == "trash":
             await client.async_trash_assets(source_ids)
