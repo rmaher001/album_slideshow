@@ -31,7 +31,7 @@ hide_photo:
 
 archive_photo:
   name: Archive photo
-  description: Archive the photo in Immich, keeping it in the library but off the timeline. Immich slideshows only. The photo also leaves this slideshow at once. Paired slides require an explicit position or photo IDs.
+  description: Archive the photo in Immich, keeping it in the library but off the timeline, and add it to the Archive album when one is set. Immich slideshows only. The photo also leaves this slideshow at once. Paired slides require an explicit position or photo IDs.
   fields:
     entry_id:
       name: Entry ID
@@ -62,7 +62,7 @@ archive_photo:
 
 trash_photo:
   name: Move photo to trash
-  description: Move the photo to the Immich trash, where it can be restored until Immich empties the trash. Immich slideshows only. The photo also leaves this slideshow at once. Paired slides require an explicit position or photo IDs.
+  description: Move the photo to the Immich trash, where it can be restored until Immich empties the trash. When a Trash album is set, archive the photo into that album instead, to be deleted from there. Immich slideshows only. The photo also leaves this slideshow at once. Paired slides require an explicit position or photo IDs.
   fields:
     entry_id:
       name: Entry ID

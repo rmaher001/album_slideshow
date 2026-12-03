@@ -49,7 +49,7 @@ def test_no_card_falls_back_to_the_release(tmp_path):
 
 # A cached card changes only when its file name changes.
 # Change the card: append to CARD_BUILDS, then put the build and hash here.
-CARD_AT_BUILD = ("20261129174016", "23a0660c")
+CARD_AT_BUILD = ("20261203155037", "c3d3dd24")
 
 
 def test_a_changed_card_gets_a_new_file_name():
