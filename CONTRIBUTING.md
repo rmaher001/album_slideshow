@@ -55,3 +55,7 @@ custom_components/album_slideshow/
 ## Code of Conduct
 
 Be respectful and constructive. We are all here to improve the project.
+
+## Tests
+
+Pull requests run the pytest suite (Python 3.11 and 3.12), the card tests under Node, and a version-sync check; they are required before a merge to main.
