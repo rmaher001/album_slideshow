@@ -188,3 +188,6 @@ def test_restore_selected_does_not_reset_other_exclusions(storage):
         assert not store.hidden_photo_ids
 
     asyncio.run(run())
+
+def test_ci_gate_red_proof():
+    assert False, "deliberately red: proves a failing check blocks merge"
